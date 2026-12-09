@@ -144,12 +144,14 @@ export function Settings({
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing'>('idle');
   const [recentUploadsCount, setRecentUploadsCount] = useState<number>(28);
 
-  // Firmware states (固件版本、升级)
+  // Firmware states (固件版本、推送更新与直接升级)
+  const LATEST_FIRMWARE_VERSION = 'v2.5.0-stable';
   const [firmwareVersion, setFirmwareVersion] = useState<string>('v2.4.1-stable');
+  const hasNewFirmware = firmwareVersion !== LATEST_FIRMWARE_VERSION;
   const [isUpgrading, setIsUpgrading] = useState<boolean>(false);
   const [upgradeProgress, setUpgradeProgress] = useState<number>(0);
   const [upgradeStep, setUpgradeStep] = useState<
-    'idle' | 'checking' | 'downloading' | 'installing' | 'success'
+    'idle' | 'downloading' | 'installing' | 'success'
   >('idle');
 
   // Badge card configuration
@@ -231,31 +233,31 @@ export function Settings({
   };
 
   const handleStartUpgrade = () => {
-    setUpgradeStep('checking');
+    if (isUpgrading || !hasNewFirmware) return;
+    setUpgradeProgress(0);
+    setUpgradeStep('downloading');
     setIsUpgrading(true);
 
-    setTimeout(() => {
-      setUpgradeStep('downloading');
-      let progress = 0;
-      const interval = setInterval(() => {
-        progress += 8;
-        if (progress >= 100) {
-          clearInterval(interval);
-          setUpgradeStep('installing');
+    let progress = 0;
+    const interval = setInterval(() => {
+      progress += 10;
+      if (progress >= 100) {
+        clearInterval(interval);
+        setUpgradeProgress(100);
+        setUpgradeStep('installing');
 
+        setTimeout(() => {
+          setUpgradeStep('success');
+          setFirmwareVersion(LATEST_FIRMWARE_VERSION);
           setTimeout(() => {
-            setUpgradeStep('success');
-            setFirmwareVersion('v2.5.0-stable');
-            setTimeout(() => {
-              setUpgradeStep('idle');
-              setIsUpgrading(false);
-            }, 2500);
-          }, 2000);
-        } else {
-          setUpgradeProgress(progress);
-        }
-      }, 120);
-    }, 1500);
+            setUpgradeStep('idle');
+            setIsUpgrading(false);
+          }, 1800);
+        }, 1400);
+      } else {
+        setUpgradeProgress(progress);
+      }
+    }, 100);
   };
 
   const percentStorage = (storageUsed / storageTotal) * 100;
@@ -528,10 +530,19 @@ export function Settings({
             type="button"
             id="firmware-setting-row"
             onClick={() => setActiveSheet('firmware')}
-            className="w-full min-h-[54px] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+            className="w-full min-h-[54px] px-4 py-3.5 flex items-center justify-between gap-2 hover:bg-slate-50/70 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
           >
             <span className="text-[15px] text-slate-900 whitespace-nowrap">系统信息</span>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {hasNewFirmware && (
+                <span
+                  id="new-firmware-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-[11px] font-medium text-rose-600 whitespace-nowrap tabular-nums"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>最新 v2.5.0</span>
+                </span>
+              )}
               <span className="text-[14px] text-slate-500 tabular-nums">{firmwareVersion}</span>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </div>
@@ -1329,10 +1340,10 @@ export function Settings({
         </div>
       </BottomSheet>
 
-      {/* 9. System Info & Firmware Upgrade Sheet */}
+      {/* 9. System Info & Firmware Direct Upgrade Sheet */}
       <BottomSheet
         isOpen={activeSheet === 'firmware'}
-        title="系统信息与固件升级"
+        title="系统信息与版本升级"
         onClose={() => setActiveSheet(null)}
         backdropId="firmware-sheet-backdrop"
         titleId="firmware-sheet-title"
@@ -1345,8 +1356,18 @@ export function Settings({
             </div>
             <div className="px-4 py-3.5 flex items-center justify-between text-sm">
               <span className="text-slate-600">当前固件版本</span>
-              <span className="font-mono font-semibold text-blue-600">{firmwareVersion}</span>
+              <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                {firmwareVersion}
+              </span>
             </div>
+            {hasNewFirmware && (
+              <div className="px-4 py-3.5 flex items-center justify-between text-sm">
+                <span className="text-slate-600">推送最新版本</span>
+                <span className="font-mono font-semibold text-rose-600 tabular-nums">
+                  {LATEST_FIRMWARE_VERSION}
+                </span>
+              </div>
+            )}
             <div className="px-4 py-3.5 flex items-center justify-between text-sm">
               <span className="text-slate-600">硬件型号</span>
               <span className="font-mono text-slate-700">{device.model}</span>
@@ -1357,13 +1378,13 @@ export function Settings({
             <div className="p-4 bg-blue-50/60 border border-blue-200/80 rounded-2xl space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-blue-700 font-bold">
-                  {upgradeStep === 'checking' && '正在云端服务器获取最新构建版本...'}
-                  {upgradeStep === 'downloading' && `正在下载固件镜像包 (${upgradeProgress}%)`}
-                  {upgradeStep === 'installing' && '正在向工牌硬件刷入系统固件...'}
-                  {upgradeStep === 'success' && '固件升级成功，设备正在自动热重启...'}
+                  {upgradeStep === 'downloading' &&
+                    `正在下载 ${LATEST_FIRMWARE_VERSION} 固件包 (${upgradeProgress}%)`}
+                  {upgradeStep === 'installing' && '正在向工牌硬件写入新版本固件...'}
+                  {upgradeStep === 'success' && `已升级至 ${LATEST_FIRMWARE_VERSION}，即将生效`}
                 </span>
                 {upgradeStep === 'downloading' && (
-                  <span className="font-mono text-[11px] text-slate-500">2.1 MB/s</span>
+                  <span className="font-mono text-[11px] text-slate-500 tabular-nums">2.4 MB/s</span>
                 )}
               </div>
               {upgradeStep === 'downloading' && (
@@ -1380,22 +1401,35 @@ export function Settings({
                 </div>
               )}
             </div>
-          ) : (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-4">
-              <div className="text-xs text-slate-600 leading-relaxed">
-                {firmwareVersion === 'v2.5.0-stable'
-                  ? '当前已是企业云端最新稳定固件版本。'
-                  : '检测到企业云端安全核验算法更新固件 v2.5.0，建议升级。'}
+          ) : hasNewFirmware ? (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-100 text-xs text-slate-600 leading-relaxed space-y-1">
+                <div className="font-semibold text-slate-800">
+                  新版本更新说明 ({LATEST_FIRMWARE_VERSION})
+                </div>
+                <p>优化第一视角低光场景核验准确率与 4G 弱网语音分片续传稳定性。</p>
               </div>
               <button
                 type="button"
                 id="start-firmware-upgrade-btn"
-                disabled={firmwareVersion === 'v2.5.0-stable'}
                 onClick={handleStartUpgrade}
-                className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="w-full min-h-[46px] py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{firmwareVersion === 'v2.5.0-stable' ? '已是最新' : '检查并升级'}</span>
+                <RefreshCw className="w-4 h-4" />
+                <span>立即升级至 {LATEST_FIRMWARE_VERSION}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 text-xs text-emerald-700 font-medium text-center">
+                当前固件 {firmwareVersion} 已是最新版本
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet(null)}
+                className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                完成
               </button>
             </div>
           )}
