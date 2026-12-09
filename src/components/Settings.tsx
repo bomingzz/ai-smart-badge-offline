@@ -25,15 +25,21 @@ import {
   AlertTriangle,
   Pencil,
   X,
-  IdCard
+  IdCard,
+  Languages,
+  FileText
 } from 'lucide-react';
-import { Device, BadgeCardConfig } from '../types';
+import { Device, DeviceLanguageOption, BadgeCardConfig } from '../types';
 import { BadgeCardGeneratorModal, DEFAULT_BADGE_CARD_CONFIG } from './BadgeCardGeneratorModal';
 
 interface SettingsProps {
   device: Device;
   onBackToDevices?: () => void;
   onRenameDevice?: (newName: string) => void;
+  onUpdateDeviceLanguage?: (
+    field: 'transcriptionLanguage' | 'summaryLanguage',
+    language: DeviceLanguageOption
+  ) => void;
   onUnbindDevice?: () => void;
   onOpenEInkModule?: () => void;
   badgeCardConfig?: BadgeCardConfig;
@@ -44,6 +50,7 @@ export function Settings({
   device,
   onBackToDevices,
   onRenameDevice,
+  onUpdateDeviceLanguage,
   onUnbindDevice,
   onOpenEInkModule,
   badgeCardConfig,
@@ -72,6 +79,20 @@ export function Settings({
     badgeCardConfig || DEFAULT_BADGE_CARD_CONFIG
   );
   const [editingName, setEditingName] = useState<string>(device.name);
+  const [transcriptionLanguage, setTranscriptionLanguage] = useState<DeviceLanguageOption>(
+    device.transcriptionLanguage || '自动'
+  );
+  const [summaryLanguage, setSummaryLanguage] = useState<DeviceLanguageOption>(
+    device.summaryLanguage || '自动'
+  );
+  const [activeLanguageSheet, setActiveLanguageSheet] = useState<
+    'transcriptionLanguage' | 'summaryLanguage' | null
+  >(null);
+
+  useEffect(() => {
+    setTranscriptionLanguage(device.transcriptionLanguage || '自动');
+    setSummaryLanguage(device.summaryLanguage || '自动');
+  }, [device.id, device.transcriptionLanguage, device.summaryLanguage]);
 
   useEffect(() => {
     if (badgeCardConfig) {
@@ -297,6 +318,49 @@ export function Settings({
             <Sun className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 animate-pulse" />
           </div>
         </div>
+      </div>
+
+      {/* Default Language Preferences Card (转写默认语言 & 纪要默认语言) */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs divide-y divide-slate-100 overflow-hidden">
+        <button
+          type="button"
+          id="transcription-language-row"
+          onClick={() => setActiveLanguageSheet('transcriptionLanguage')}
+          className="w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between gap-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 flex-shrink-0">
+              <Languages className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-bold text-slate-800 whitespace-nowrap">转写默认语言</span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span id="transcription-language-value" className="text-xs font-semibold text-slate-600">
+              {transcriptionLanguage}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          id="summary-language-row"
+          onClick={() => setActiveLanguageSheet('summaryLanguage')}
+          className="w-full px-4 py-3.5 min-h-[52px] flex items-center justify-between gap-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 flex-shrink-0">
+              <FileText className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-bold text-slate-800 whitespace-nowrap">纪要默认语言</span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span id="summary-language-value" className="text-xs font-semibold text-slate-600">
+              {summaryLanguage}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+        </button>
       </div>
 
       {/* Storage Card (设备内部存储 - 自动上传释放，无手动控制) */}
@@ -628,6 +692,121 @@ export function Settings({
                   确认解绑
                 </button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Bottom Sheet Picker for Default Transcription / Summary Language */}
+      <AnimatePresence>
+        {activeLanguageSheet && (
+          <div
+            id="language-picker-backdrop"
+            className="fixed inset-0 max-w-md mx-auto bg-slate-900/50 backdrop-blur-[2px] z-50 flex items-end"
+            onClick={() => setActiveLanguageSheet(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="language-sheet-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 40 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-white rounded-t-3xl border-t border-slate-200 shadow-2xl px-5 pt-3 pb-6 flex flex-col"
+            >
+              {/* Drag Handle */}
+              <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-3.5" />
+
+              {/* Sheet Header */}
+              <div className="flex items-center justify-between mb-3.5">
+                <h4 id="language-sheet-title" className="text-sm font-bold text-slate-900">
+                  {activeLanguageSheet === 'transcriptionLanguage'
+                    ? '选择转写默认语言'
+                    : '选择纪要默认语言'}
+                </h4>
+                <button
+                  type="button"
+                  id="close-language-sheet-btn"
+                  onClick={() => setActiveLanguageSheet(null)}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="关闭语言选择面板"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 4 Language Options */}
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    {
+                      value: '自动' as DeviceLanguageOption,
+                      hint:
+                        activeLanguageSheet === 'transcriptionLanguage'
+                          ? '默认 · 智能识别当前语音语种'
+                          : '默认 · 自动匹配纪要输出语种'
+                    },
+                    { value: '中文' as DeviceLanguageOption },
+                    { value: '英文' as DeviceLanguageOption },
+                    { value: '俄文' as DeviceLanguageOption }
+                  ] as const
+                ).map((option) => {
+                  const currentVal =
+                    activeLanguageSheet === 'transcriptionLanguage'
+                      ? transcriptionLanguage
+                      : summaryLanguage;
+                  const isSelected = currentVal === option.value;
+
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      id={`language-option-${option.value}`}
+                      onClick={() => {
+                        if (activeLanguageSheet === 'transcriptionLanguage') {
+                          setTranscriptionLanguage(option.value);
+                          onUpdateDeviceLanguage?.('transcriptionLanguage', option.value);
+                        } else {
+                          setSummaryLanguage(option.value);
+                          onUpdateDeviceLanguage?.('summaryLanguage', option.value);
+                        }
+                        setActiveLanguageSheet(null);
+                      }}
+                      className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-all cursor-pointer active:scale-[0.99] ${
+                        isSelected
+                          ? 'bg-blue-50/90 border-blue-500 text-blue-700 shadow-2xs'
+                          : 'bg-slate-50/70 border-slate-200/90 text-slate-800 hover:bg-slate-100/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 text-left">
+                        <span className="text-sm font-bold">{option.value}</span>
+                        {'hint' in option && option.hint && (
+                          <span className="text-[11px] text-slate-400 font-normal">
+                            {option.hint}
+                          </span>
+                        )}
+                      </div>
+                      {isSelected && (
+                        <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Cancel Button */}
+              <button
+                type="button"
+                id="cancel-language-sheet-btn"
+                onClick={() => setActiveLanguageSheet(null)}
+                className="mt-3.5 w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors active:scale-[0.99] cursor-pointer"
+              >
+                取消
+              </button>
             </motion.div>
           </div>
         )}

@@ -50,6 +50,8 @@ export interface SOPStep {
   alertBox?: string;
 }
 
+export type DeviceLanguageOption = '自动' | '中文' | '英文' | '俄文';
+
 export interface Device {
   id: string;
   name: string;
@@ -58,6 +60,8 @@ export interface Device {
   model: string;
   location: string;
   imageUrl?: string;
+  transcriptionLanguage?: DeviceLanguageOption;
+  summaryLanguage?: DeviceLanguageOption;
 }
 
 export interface DeviceGroup {

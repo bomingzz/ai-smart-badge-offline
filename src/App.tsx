@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ViewState, Device, SuperAppTab, AppScreen, BadgeCardConfig } from './types';
+import { ViewState, Device, DeviceLanguageOption, SuperAppTab, AppScreen, BadgeCardConfig } from './types';
 import { Dashboard } from './components/Dashboard';
 import { History } from './components/History';
 import { Skills } from './components/Skills';
@@ -38,6 +38,9 @@ export default function App() {
   const [unboundHistoryMode, setUnboundHistoryMode] = useState<'with_history' | 'pure_empty'>('with_history');
   const [isBindingPageOpen, setIsBindingPageOpen] = useState(false);
   const [badgeCardConfig, setBadgeCardConfig] = useState<BadgeCardConfig>(DEFAULT_BADGE_CARD_CONFIG);
+  const [deviceLanguageMap, setDeviceLanguageMap] = useState<
+    Record<string, { transcriptionLanguage?: DeviceLanguageOption; summaryLanguage?: DeviceLanguageOption }>
+  >({});
 
   // Enter badge application from SuperApp / Workbench
   const handleNavigateToBadge = (view: ViewState) => {
@@ -540,13 +543,35 @@ export default function App() {
                     className="h-full"
                   >
                     <SettingsComponent 
-                      device={selectedDevice} 
+                      device={{
+                        ...selectedDevice,
+                        transcriptionLanguage:
+                          deviceLanguageMap[selectedDevice.id]?.transcriptionLanguage ??
+                          selectedDevice.transcriptionLanguage ??
+                          '自动',
+                        summaryLanguage:
+                          deviceLanguageMap[selectedDevice.id]?.summaryLanguage ??
+                          selectedDevice.summaryLanguage ??
+                          '自动',
+                      }} 
                       onBackToDevices={() => {
                         setCurrentView('devices');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                       onRenameDevice={(newName: string) => {
                         setSelectedDevice(prev => prev ? { ...prev, name: newName } : null);
+                      }}
+                      onUpdateDeviceLanguage={(field, language) => {
+                        setDeviceLanguageMap(prev => ({
+                          ...prev,
+                          [selectedDevice.id]: {
+                            ...prev[selectedDevice.id],
+                            [field]: language,
+                          },
+                        }));
+                        setSelectedDevice(prev =>
+                          prev ? { ...prev, [field]: language } : null
+                        );
                       }}
                       onUnbindDevice={() => {
                         setSelectedDevice(null);
