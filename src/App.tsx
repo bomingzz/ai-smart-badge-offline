@@ -18,7 +18,7 @@ import { EInkBadgeModule } from './components/EInkBadgeModule';
 import { DEFAULT_BADGE_CARD_CONFIG } from './components/BadgeCardGeneratorModal';
 import { mockDeviceGroups } from './data';
 import { 
-  ChevronLeft, Settings as GearIcon, Battery, 
+  ChevronLeft, Settings as GearIcon, 
   ChevronDown, Cpu, Sparkles, Server, Check, ArrowRight, Compass, Plus
 } from 'lucide-react';
 
@@ -370,14 +370,9 @@ export default function App() {
                 </AnimatePresence>
               </div>
 
-              {/* Status Indicator & Bind Device Button (No Settings Button in Top Bar) */}
-              <div className="flex items-center gap-2">
-                {currentView !== 'devices_empty' && selectedDevice ? (
-                  <div className="flex items-center gap-1 text-xs font-mono text-slate-700 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200 shadow-xs">
-                    <Battery className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>{selectedDevice.battery}%</span>
-                  </div>
-                ) : !isBindingPageOpen ? (
+              {/* Bind Device Button when unbound (Top-right battery indicator removed) */}
+              <div className="flex items-center gap-2 min-w-[56px] justify-end">
+                {!(currentView !== 'devices_empty' && selectedDevice) && !isBindingPageOpen ? (
                   <button 
                     onClick={() => {
                       setIsBindingPageOpen(true);
@@ -395,7 +390,13 @@ export default function App() {
             </header>
 
             {/* Main Content Area inside 督察官 */}
-            <main className="px-4 pt-3 flex-1 overflow-y-auto overflow-x-hidden h-full pb-8 relative">
+            <main
+              className={`flex-1 overflow-y-auto overflow-x-hidden h-full relative ${
+                currentView === 'settings'
+                  ? 'bg-[#F5F6F8] px-0 pt-0 pb-6'
+                  : 'px-4 pt-3 pb-8'
+              }`}
+            >
               <AnimatePresence mode="wait">
                 {(currentView === 'devices' || currentView === 'devices_empty') && (
                   <motion.div

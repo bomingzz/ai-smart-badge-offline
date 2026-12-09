@@ -9,6 +9,7 @@ import { BadgeCardConfig } from '../types';
 interface BadgeCardGeneratorModalProps {
   isOpen: boolean;
   mode?: 'employee' | 'admin';
+  embeddedInSheet?: boolean;
   initialConfig: BadgeCardConfig;
   onClose: () => void;
   onSaveAndSync: (newConfig: BadgeCardConfig, navigateToBadge?: boolean) => void;
@@ -223,6 +224,7 @@ type CommStepStatus = 'idle' | 'running' | 'success' | 'error';
 export function BadgeCardGeneratorModal({
   isOpen,
   mode = 'employee',
+  embeddedInSheet = false,
   initialConfig,
   onClose,
   onSaveAndSync
@@ -507,41 +509,65 @@ export function BadgeCardGeneratorModal({
   const displayWebsite = draft.website?.trim() || 'www.moredian.com';
 
   return (
-    <div className="flex flex-col gap-3.5 pb-20 text-slate-800">
-      {/* Top Mobile Sub-Navigation Bar */}
-      <div className="flex items-center justify-between pt-0.5">
-        {step === 'form' ? (
-          <button
-            type="button"
-            id="close-badge-generator-btn"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-all active:scale-95 cursor-pointer shadow-2xs"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 text-blue-600" />
-            <span>返回设备设置</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            id="back-to-edit-badge-btn"
-            disabled={isCommBusy}
-            onClick={() => setStep('form')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 disabled:opacity-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-all active:scale-95 cursor-pointer shadow-2xs"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 text-blue-600" />
-            <span>返回修改信息</span>
-          </button>
-        )}
+    <div className={`flex flex-col gap-3.5 text-slate-800 ${embeddedInSheet ? 'pb-2' : 'pb-20'}`}>
+      {/* Top Sub-Navigation Bar (compact when embedded inside bottom sheet) */}
+      {!embeddedInSheet ? (
+        <div className="flex items-center justify-between pt-0.5">
+          {step === 'form' ? (
+            <button
+              type="button"
+              id="close-badge-generator-btn"
+              onClick={onClose}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-all active:scale-95 cursor-pointer shadow-2xs"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 text-blue-600" />
+              <span>返回设备设置</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              id="back-to-edit-badge-btn"
+              disabled={isCommBusy}
+              onClick={() => setStep('form')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 disabled:opacity-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 transition-all active:scale-95 cursor-pointer shadow-2xs"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 text-blue-600" />
+              <span>返回修改信息</span>
+            </button>
+          )}
 
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-bold text-slate-700">
-            {step === 'form' ? '设置工牌身份名片' : '名片生成预览'}
-          </span>
-          <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-mono font-bold">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-700">
+              {step === 'form' ? '设置工牌身份名片' : '名片生成预览'}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-mono font-bold">
+              480×720 PNG
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between">
+          {step === 'preview' ? (
+            <button
+              type="button"
+              id="back-to-edit-badge-btn"
+              disabled={isCommBusy}
+              onClick={() => setStep('form')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 text-blue-600" />
+              <span>返回修改信息</span>
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-slate-500">
+              企业信息由管理员统一维护，员工仅需上传个人照片
+            </span>
+          )}
+          <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-mono font-bold flex-shrink-0">
             480×720 PNG
           </span>
         </div>
-      </div>
+      )}
 
       {/* ===================================================================== */}
       {/* STEP 1: EMPLOYEE VIEW (Read-Only Corporate Info + Portrait Upload)    */}
@@ -755,14 +781,14 @@ export function BadgeCardGeneratorModal({
             id="eink-comm-status-card"
             className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-3"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <Radio className="w-3.5 h-3.5 text-blue-600" />
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 whitespace-nowrap">
+                <Radio className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
                 <span>终端墨水屏两阶段通讯状态</span>
               </div>
 
               {/* Simulation Mode Switcher (Normal / Fail Receive / Fail Refresh) */}
-              <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 {[
                   { id: 'normal', label: '正常流转' },
                   { id: 'fail_receive', label: '模拟接收失败' },
@@ -774,7 +800,7 @@ export function BadgeCardGeneratorModal({
                     id={`sim-mode-${item.id}`}
                     disabled={isCommBusy}
                     onClick={() => setSimMode(item.id as CommSimulationMode)}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer transition-colors ${
+                    className={`px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
                       simMode === item.id
                         ? 'bg-white text-slate-900 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-800'
