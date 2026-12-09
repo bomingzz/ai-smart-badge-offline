@@ -6,7 +6,7 @@ import {
   VolumeX,
   Sun,
   RefreshCw,
-  Wifi,
+  Signal,
   Check,
   Loader2,
   Battery,
@@ -17,9 +17,7 @@ import {
   Pencil,
   X,
   Copy,
-  CheckCheck,
-  Radio,
-  MapPin
+  CheckCheck
 } from 'lucide-react';
 import { Device, DeviceLanguageOption, BadgeCardConfig } from '../types';
 import { BadgeCardGeneratorModal, DEFAULT_BADGE_CARD_CONFIG } from './BadgeCardGeneratorModal';
@@ -163,6 +161,31 @@ export function Settings({
   const [editingName, setEditingName] = useState<string>(device.name);
   const [snCopied, setSnCopied] = useState<boolean>(false);
   const [activeTutorialTab, setActiveTutorialTab] = useState<'focus' | 'led'>('focus');
+  const [selectedSignalIndex, setSelectedSignalIndex] = useState<number>(12);
+
+  // Last 6 hours 4G RSRP signal samples (every 30 min, 13 points)
+  const signalHistory6h = React.useMemo(() => {
+    const isOffline = device.status !== 'online';
+    const baseOffsets = isOffline
+      ? [-92, -94, -95, -97, -96, -99, -102, -104, -106, -108, -110, -112, -115]
+      : [-84, -81, -78, -82, -88, -93, -86, -80, -77, -79, -85, -83, -82];
+    const now = new Date();
+    return baseOffsets.map((rsrp, idx) => {
+      const minutesAgo = (12 - idx) * 30;
+      const sampleTime = new Date(now.getTime() - minutesAgo * 60 * 1000);
+      const hh = String(sampleTime.getHours()).padStart(2, '0');
+      const mm = String(sampleTime.getMinutes()).padStart(2, '0');
+      const label = idx === 12 ? '现在' : `${hh}:${mm}`;
+      const quality =
+        rsrp >= -80 ? '极佳' : rsrp >= -90 ? '良好' : rsrp >= -100 ? '一般' : '较弱';
+      return {
+        label,
+        shortTick: idx === 0 ? '6小时前' : idx === 4 ? '4小时前' : idx === 8 ? '2小时前' : idx === 12 ? '现在' : '',
+        rsrp,
+        quality
+      };
+    });
+  }, [device.status, device.id]);
 
   // Default Languages
   const [transcriptionLanguage, setTranscriptionLanguage] = useState<DeviceLanguageOption>(
@@ -606,55 +629,251 @@ export function Settings({
         </div>
       </BottomSheet>
 
-      {/* 2. Network Status Sheet */}
+      {/* 2. Network Status Sheet (4G LTE Params + 6h Signal Fluctuation Chart) */}
       <BottomSheet
         isOpen={activeSheet === 'network'}
-        title="网络状态"
+        title="网络状态 · 4G 移动网络"
         onClose={() => setActiveSheet(null)}
         backdropId="network-sheet-backdrop"
         titleId="network-sheet-title"
       >
-        <div className="space-y-3">
-          <div className="rounded-2xl bg-slate-50 border border-slate-200/80 divide-y divide-slate-200/70">
-            <div className="px-4 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-sm text-slate-700">
-                <Wifi className="w-4 h-4 text-emerald-600" />
-                <span>连接状态</span>
+        {(() => {
+          const activeSample = signalHistory6h[selectedSignalIndex] ?? signalHistory6h[12];
+          const rsrpValues = signalHistory6h.map((item) => item.rsrp);
+          const maxRsrp = Math.max(...rsrpValues);
+          const minRsrp = Math.min(...rsrpValues);
+          const avgRsrp = Math.round(
+            rsrpValues.reduce((sum, val) => sum + val, 0) / rsrpValues.length
+          );
+          const currentRsrp = signalHistory6h[12].rsrp;
+
+          // SVG chart geometry (viewBox 340 x 136)
+          const chartW = 340;
+          const chartH = 136;
+          const padLeft = 36;
+          const padRight = 12;
+          const padTop = 14;
+          const padBottom = 22;
+          const plotW = chartW - padLeft - padRight;
+          const plotH = chartH - padTop - padBottom;
+          const minBound = -120;
+          const maxBound = -65;
+
+          const points = signalHistory6h.map((item, idx) => {
+            const x = padLeft + (idx / (signalHistory6h.length - 1)) * plotW;
+            const clamped = Math.min(maxBound, Math.max(minBound, item.rsrp));
+            const ratio = (clamped - minBound) / (maxBound - minBound);
+            const y = padTop + (1 - ratio) * plotH;
+            return { x, y, ...item };
+          });
+
+          const linePath = points
+            .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+            .join(' ');
+          const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
+            padTop + plotH
+          ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+          const refLines = [-75, -90, -105];
+
+          return (
+            <div className="space-y-3.5">
+              {/* 4G Parameters Group */}
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 divide-y divide-slate-200/70">
+                <div className="px-4 py-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <Signal className="w-4 h-4 text-blue-600" />
+                    <span>网络制式与连接</span>
+                  </div>
+                  <span
+                    className={`text-xs font-semibold ${
+                      device.status === 'online' ? 'text-emerald-600' : 'text-slate-500'
+                    }`}
+                  >
+                    {device.status === 'online' ? '4G LTE · 在线实时推流' : '4G LTE · 离线'}
+                  </span>
+                </div>
+
+                <div className="px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-600">信号强度 (RSRP)</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-end gap-0.5 h-3" aria-hidden="true">
+                      {[1, 2, 3, 4].map((bar) => {
+                        const activeBars =
+                          device.status !== 'online'
+                            ? 0
+                            : currentRsrp >= -80
+                            ? 4
+                            : currentRsrp >= -90
+                            ? 3
+                            : 2;
+                        return (
+                          <span
+                            key={bar}
+                            style={{ height: `${bar * 25}%` }}
+                            className={`w-1 rounded-xs ${
+                              bar <= activeBars ? 'bg-emerald-500' : 'bg-slate-200'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs font-semibold font-mono tabular-nums text-slate-800">
+                      {currentRsrp} dBm ({signalHistory6h[12].quality})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-600">信噪比 (SINR) / 频段</span>
+                  <span className="text-xs font-mono tabular-nums text-slate-700">
+                    {device.status === 'online' ? '18.4 dB · Band 3 (1800MHz)' : '-- · Band 3'}
+                  </span>
+                </div>
+
+                <div className="px-4 py-3 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-600">APN 专网 / 所属区域</span>
+                  <span className="text-xs text-slate-700 truncate max-w-[190px]">
+                    CMNET · {device.location}
+                  </span>
+                </div>
               </div>
-              <span
-                className={`text-sm font-semibold ${
-                  device.status === 'online' ? 'text-emerald-600' : 'text-slate-500'
-                }`}
+
+              {/* Last 6 Hours Network Signal Fluctuation Chart */}
+              <div
+                id="network-signal-6h-chart-card"
+                className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2.5"
               >
-                {device.status === 'online' ? '在线 · 企业专网实时推流' : '离线'}
-              </span>
-            </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">最近 6 小时 4G 信号波动</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                      峰值 {maxRsrp} · 均值 {avgRsrp} · 谷值 {minRsrp} dBm
+                    </div>
+                  </div>
+                  <div className="text-right px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-100">
+                    <div className="text-[10px] text-blue-600 font-medium tabular-nums">
+                      {activeSample.label}
+                    </div>
+                    <div className="text-xs font-bold font-mono tabular-nums text-blue-700">
+                      {activeSample.rsrp} dBm · {activeSample.quality}
+                    </div>
+                  </div>
+                </div>
 
-            <div className="px-4 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-sm text-slate-700">
-                <Radio className="w-4 h-4 text-blue-600" />
-                <span>近场通信链路</span>
+                <div className="w-full">
+                  <svg
+                    id="network-signal-6h-svg"
+                    viewBox={`0 0 ${chartW} ${chartH}`}
+                    className="w-full h-auto overflow-visible select-none"
+                    role="img"
+                    aria-label="最近6小时4G网络信号强度波动统计图"
+                  >
+                    <defs>
+                      <linearGradient id="rsrpAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#2563EB" stopOpacity="0.24" />
+                        <stop offset="100%" stopColor="#2563EB" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Horizontal Reference Grid Lines */}
+                    {refLines.map((val) => {
+                      const ratio = (val - minBound) / (maxBound - minBound);
+                      const y = padTop + (1 - ratio) * plotH;
+                      return (
+                        <g key={val}>
+                          <line
+                            x1={padLeft}
+                            y1={y}
+                            x2={chartW - padRight}
+                            y2={y}
+                            stroke="#E2E8F0"
+                            strokeWidth="1"
+                            strokeDasharray="3 3"
+                          />
+                          <text
+                            x={padLeft - 5}
+                            y={y + 3}
+                            textAnchor="end"
+                            className="fill-slate-400 text-[9px] font-mono tabular-nums"
+                          >
+                            {val}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Area & Signal Line */}
+                    <path d={areaPath} fill="url(#rsrpAreaGrad)" />
+                    <path
+                      d={linePath}
+                      fill="none"
+                      stroke="#2563EB"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                    {/* Interactive Sample Points & X-Axis Labels */}
+                    {points.map((pt, idx) => {
+                      const isSelected = idx === selectedSignalIndex;
+                      return (
+                        <g key={idx}>
+                          {isSelected && (
+                            <line
+                              x1={pt.x}
+                              y1={padTop}
+                              x2={pt.x}
+                              y2={padTop + plotH}
+                              stroke="#93C5FD"
+                              strokeWidth="1"
+                              strokeDasharray="2 2"
+                            />
+                          )}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isSelected ? 4.5 : 2.5}
+                            fill={isSelected ? '#2563EB' : '#FFFFFF'}
+                            stroke="#2563EB"
+                            strokeWidth={isSelected ? 2 : 1.5}
+                          />
+                          {/* Larger hit area for mobile touch */}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={12}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onClick={() => setSelectedSignalIndex(idx)}
+                          />
+                          {pt.shortTick && (
+                            <text
+                              x={pt.x}
+                              y={chartH - 4}
+                              textAnchor={idx === 0 ? 'start' : idx === 12 ? 'end' : 'middle'}
+                              className="fill-slate-400 text-[9px]"
+                            >
+                              {pt.shortTick}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
               </div>
-              <span className="text-sm text-slate-600 tabular-nums">BLE 5.3 + Wi-Fi 6 (-48 dBm)</span>
-            </div>
 
-            <div className="px-4 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-sm text-slate-700">
-                <MapPin className="w-4 h-4 text-blue-600" />
-                <span>所属区域</span>
-              </div>
-              <span className="text-sm text-slate-600">{device.location}</span>
+              <button
+                type="button"
+                onClick={() => setActiveSheet(null)}
+                className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                完成
+              </button>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveSheet(null)}
-            className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer"
-          >
-            完成
-          </button>
-        </div>
+          );
+        })()}
       </BottomSheet>
 
       {/* 2B. Device Battery Sheet */}
